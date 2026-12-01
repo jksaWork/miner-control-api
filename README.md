@@ -303,4 +303,5 @@ How I kept control of the output:
 - I tested the API myself in Postman and Mailpit and had issues fixed (wrong miner IP, timezone of dates, the confirm URL in Postman),
 - every change was checked by running the full test suite and the API end to end.
 #   m i n e r - c o n t r o l - a p i  
+ #   m i n e r - c o n t r o l - a p i  
  
