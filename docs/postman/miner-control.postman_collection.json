@@ -1,0 +1,280 @@
+{
+  "info": {
+    "name": "Miner Control API",
+    "description": "Run `php artisan migrate:fresh --seed` first. Log in with Admin > Auth > Login and Customer > Login; the tokens are saved automatically. IDs in the URLs match the seeded data (customers 1 = alice, 2 = bob; miners 1-5, miner 5 is unassigned). Full reference: docs/API.md",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000/api" },
+    { "key": "admin_token", "value": "" },
+    { "key": "admin_refresh_token", "value": "" },
+    { "key": "customer_token", "value": "" },
+    { "key": "customer_refresh_token", "value": "" },
+    { "key": "pending_change_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Admin",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Auth",
+          "item": [
+            {
+              "name": "Login",
+              "event": [{ "listen": "test", "script": { "exec": [
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('admin_token', body.access_token);",
+                "pm.collectionVariables.set('admin_refresh_token', body.refresh_token);"
+              ] } }],
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "POST",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password\"\n}", "options": { "raw": { "language": "json" } } },
+                "url": "{{base_url}}/admin/login"
+              }
+            },
+            {
+              "name": "Refresh tokens",
+              "event": [{ "listen": "test", "script": { "exec": [
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('admin_token', body.access_token);",
+                "pm.collectionVariables.set('admin_refresh_token', body.refresh_token);"
+              ] } }],
+              "request": {
+                "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_refresh_token}}", "type": "string" }] },
+                "method": "POST",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/refresh"
+              }
+            },
+            {
+              "name": "Logout",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": "{{base_url}}/admin/logout"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customers",
+          "item": [
+            {
+              "name": "List customers",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/admin/customers?search=ali",
+                  "host": ["{{base_url}}"], "path": ["admin", "customers"],
+                  "query": [{ "key": "search", "value": "ali", "description": "Optional. Start of the name or email" }]
+                }
+              }
+            },
+            {
+              "name": "Create customer",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"name\": \"Carol Customer\",\n  \"email\": \"carol@example.com\",\n  \"password\": \"password\"\n}", "options": { "raw": { "language": "json" } } },
+                "url": "{{base_url}}/admin/customers"
+              }
+            },
+            {
+              "name": "Show customer",
+              "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/admin/customers/1" }
+            },
+            {
+              "name": "Update customer",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"name\": \"Alice Customer\",\n  \"email\": \"alice@example.com\"\n}", "options": { "raw": { "language": "json" } } },
+                "url": "{{base_url}}/admin/customers/1"
+              }
+            },
+            {
+              "name": "Delete customer (409 while the customer has miners)",
+              "request": { "method": "DELETE", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/admin/customers/1" }
+            }
+          ]
+        },
+        {
+          "name": "Miners",
+          "item": [
+            {
+              "name": "List miners",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/admin/miners?status=&customer_id=&unassigned=",
+                  "host": ["{{base_url}}"], "path": ["admin", "miners"],
+                  "query": [
+                    { "key": "status", "value": "", "description": "online | offline | unreachable" },
+                    { "key": "customer_id", "value": "" },
+                    { "key": "unassigned", "value": "", "description": "1 = only miners without an owner" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Register miner",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"ip\": \"172.28.0.50\",\n  \"port\": 9005\n}", "options": { "raw": { "language": "json" } } },
+                "url": "{{base_url}}/admin/miners"
+              }
+            },
+            {
+              "name": "Show miner",
+              "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/admin/miners/1" }
+            },
+            {
+              "name": "Update miner (ip and port only)",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"ip\": \"172.28.0.50\",\n  \"port\": 9006\n}", "options": { "raw": { "language": "json" } } },
+                "url": "{{base_url}}/admin/miners/6"
+              }
+            },
+            {
+              "name": "Delete miner",
+              "request": { "method": "DELETE", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/admin/miners/6" }
+            },
+            {
+              "name": "Assign miner to customer",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"customer_id\": 1\n}", "options": { "raw": { "language": "json" } } },
+                "url": "{{base_url}}/admin/miners/5/assign"
+              }
+            },
+            {
+              "name": "Unassign miner",
+              "request": { "method": "PATCH", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/admin/miners/5/unassign" }
+            }
+          ]
+        },
+        {
+          "name": "Audit logs",
+          "item": [
+            {
+              "name": "List audit logs",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/admin/audit-logs?miner_id=&action=",
+                  "host": ["{{base_url}}"], "path": ["admin", "audit-logs"],
+                  "query": [
+                    { "key": "miner_id", "value": "" },
+                    { "key": "action", "value": "", "description": "pool_changed | miner_assigned | miner_unassigned" }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Customer",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{customer_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Login",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const body = pm.response.json();",
+            "pm.collectionVariables.set('customer_token', body.access_token);",
+            "pm.collectionVariables.set('customer_refresh_token', body.refresh_token);"
+          ] } }],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"password\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{base_url}}/customer/login"
+          }
+        },
+        {
+          "name": "Refresh tokens",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const body = pm.response.json();",
+            "pm.collectionVariables.set('customer_token', body.access_token);",
+            "pm.collectionVariables.set('customer_refresh_token', body.refresh_token);"
+          ] } }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{customer_refresh_token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/customer/refresh"
+          }
+        },
+        {
+          "name": "My miners",
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/customer/miners" }
+        },
+        {
+          "name": "Show my miner",
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/customer/miners/1" }
+        },
+        {
+          "name": "Request pool change (step 1)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const body = pm.response.json();",
+            "pm.collectionVariables.set('pending_change_id', body.data.id);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"pool_url\": \"stratum+tcp://btc.newpool.com:3333\",\n  \"worker_name\": \"alice.rig1\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{base_url}}/customer/miners/1/pool-change"
+          }
+        },
+        {
+          "name": "Confirm pool change (step 2)",
+          "request": {
+            "description": "The URL uses the id saved by step 1. Put the 6-digit code from the newest email in Mailpit (http://localhost:8025) in the body. Only the newest request's code works.",
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"000000\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{base_url}}/customer/pool-changes/{{pending_change_id}}/confirm"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": { "method": "POST", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/customer/logout" }
+        }
+      ]
+    },
+    {
+      "name": "Fake device",
+      "item": [
+        {
+          "name": "Status (random answer)",
+          "request": { "auth": { "type": "noauth" }, "method": "GET", "header": [], "url": "http://localhost:9000/status" }
+        },
+        {
+          "name": "Status (forced answer)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:9000/status?mode=timeout",
+              "protocol": "http", "host": ["localhost"], "port": "9000", "path": ["status"],
+              "query": [{ "key": "mode", "value": "timeout", "description": "online | offline | timeout | error | broken_json | missing_status | unknown_status" }]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

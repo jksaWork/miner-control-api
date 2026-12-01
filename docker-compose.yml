@@ -1,0 +1,124 @@
+# Local development stack for the Miner Control API.
+# Full guide: docs/DEVELOPMENT.md
+name: miner-control
+
+# Shared settings for every service that runs PHP (same image, same code mount).
+# Only `app` builds the image; the other PHP services reuse it (building one tag 4x in parallel fails).
+x-php: &php
+  image: miner-control-php:dev
+  pull_policy: never          # local image, never pulled from Docker Hub
+  volumes:
+    - .:/var/www/html
+  networks:
+    - miners
+  restart: unless-stopped
+
+services:
+  # API: http://localhost:8000/api
+  app:
+    <<: *php
+    build:
+      context: .
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Runs the "mail" queue (pool-change code emails) first, then "default".
+  # queue:listen reloads code for every job, so code changes apply without
+  # restarting. Production uses queue:work + Supervisor. Tries/backoff/timeout
+  # come from each job class.
+  queue:
+    <<: *php
+    command: php artisan queue:listen --queue=mail,default --sleep=1
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Own worker for the "polling" queue (PollMinerStatus), so a large polling
+  # round never delays the code emails. Add more of these to poll faster.
+  queue-polling:
+    <<: *php
+    command: php artisan queue:listen --queue=polling --sleep=1
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Laravel scheduler: miners:poll every 5 min, sanctum:prune-expired daily.
+  scheduler:
+    <<: *php
+    command: php artisan schedule:work
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Fake miner device API. Fixed IP so miners store a real IP address (172.28.0.50:9000).
+  # Listens on ports 9000–9009 (one "device" per port), because each miner
+  # needs its own ip:port. Seeded miners use 9000–9004; 9005–9009 are free for Postman.
+  fake-device:
+    <<: *php
+    command: sh -c 'for port in $$(seq 9000 9009); do php -S 0.0.0.0:$$port fake-device/server.php & done; wait'
+    environment:
+      # Several workers per port, so one slow "timeout" answer doesn't block the other polls.
+      PHP_CLI_SERVER_WORKERS: 2
+    ports:
+      - "${FAKE_DEVICE_PORT:-9000}:9000"
+    networks:
+      miners:
+        ipv4_address: 172.28.0.50
+
+  # Local mail inbox. The app sends over SMTP to mailpit:1025; every email
+  # (e.g. the pool-change code) can be read at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+    networks:
+      - miners
+    restart: unless-stopped
+
+  # Database. From the host (TablePlus, DBeaver, Workbench): 127.0.0.1:3307
+  mysql:
+    image: mysql:8.4
+    # Settings as flags, not a mounted my.cnf: on Windows a mounted file is
+    # world-writable and MySQL silently ignores it.
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+      - --slow-query-log=1
+      - --long-query-time=1
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-miner_control}
+      MYSQL_USER: ${DB_USERNAME:-miner}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}          # local only
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}  # local only
+    ports:
+      - "${DB_FORWARD_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # Passes only when the real server accepts TCP (not during first-boot init).
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    networks:
+      - miners
+    restart: unless-stopped
+
+networks:
+  miners:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  mysql-data:
