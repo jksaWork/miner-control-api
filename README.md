@@ -302,6 +302,3 @@ How I kept control of the output:
 - I reviewed the code and rejected what didn't meet my standard (unclear controllers, hard-coded values, docs that didn't match the code, a stack trace in the `429` response),
 - I tested the API myself in Postman and Mailpit and had issues fixed (wrong miner IP, timezone of dates, the confirm URL in Postman),
 - every change was checked by running the full test suite and the API end to end.
-#   m i n e r - c o n t r o l - a p i  
- #   m i n e r - c o n t r o l - a p i  
- 
